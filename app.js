@@ -17,12 +17,21 @@ function falar(texto,fim){
   u.onend=u.onerror=ok;speechSynthesis.speak(u);
   setTimeout(ok,3000+texto.length*110); // reserva: alguns celulares não avisam o fim
 }
-function alarme(){
+function tic(forte){
+  if(!audio)return;
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+  o.type='square';o.frequency.value=forte?1500:1000;g.gain.value=forte?.8:.12;
+  o.connect(g).connect(audio.destination);o.start(t);o.stop(t+(forte?.09:.04));
+}
+function alarme(fim){
+  let feito=false;const ok=()=>{if(!feito){feito=true;setTimeout(fim,500)}};
+  setTimeout(ok,3500); // reserva caso o aparelho não avise o fim do som
   if(!audio)return;
   for(let i=0;i<8;i++){
     const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.25;
     o.type='square';o.frequency.value=i%2?660:990;g.gain.value=.6;
     o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.22);
+    if(i===7)o.onended=ok;
   }
 }
 
@@ -98,9 +107,11 @@ function mostrar(resta,lerVoz){
   const correr=()=>{
     const fim=Date.now()+resta*1000;
     timer=setInterval(()=>{
-      resta=Math.max(0,Math.ceil((fim-Date.now())/1000));
+      const agora=Math.max(0,Math.ceil((fim-Date.now())/1000));
+      if(agora===resta)return;
+      resta=agora;if(resta)tic(resta<=10);
       $('.num').textContent=resta;
-      if(!resta){token++;alarme();resposta('Tempo esgotado!')}
+      if(!resta){resposta('Tempo esgotado!',true)}
     },200);
   };
   app.onclick=()=>{token++;window.speechSynthesis?.cancel();escolher(resta)};
@@ -114,16 +125,17 @@ function escolher(resta){
     const j=jogadores[b.dataset.i];j.pontos+=modo==='pontos'?atual.pontos:1;
     resposta(`Ponto para ${j.nome}!`);
   });
-  $('#e').onclick=ev=>{ev.stopPropagation();resta>0?mostrar(resta,false):resposta('Tempo esgotado!')};
+  $('#e').onclick=ev=>{ev.stopPropagation();resta>0?mostrar(resta,false):resposta('Tempo esgotado!',true)};
 }
-function resposta(titulo){
+function resposta(titulo,tocar){
   const ultima=n>=fila.length;
   tela(`<h2 class="fim">${esc(titulo)}</h2><div class="carta">${esc(atual.resposta)}${atual.imagem?`<img src="${esc(atual.imagem)}" alt="${esc(atual.resposta)}" onerror="this.remove()">`:''}</div>
   <button id="ok">${ultima?'Ver ranking':'Próxima charada'}</button><p><small id="s"></small></p><button class="alt" id="x">Encerrar jogo</button>`);
   $('#ok').onclick=contagem;$('#x').onclick=ranking;
   let s=12;const t=++token;
-  setTimeout(()=>{if(t===token)falar('A resposta é: '+atual.resposta)},titulo.startsWith('Tempo')?2100:0);
-  timer=setInterval(()=>{if(--s<=0)contagem();else $('#s').textContent=`Continua sozinho em ${s} s`},1000);
+  const avancar=()=>{timer=setInterval(()=>{if(--s<=0)contagem();else $('#s').textContent=`Continua sozinho em ${s} s`},1000)};
+  const dizer=()=>{if(t===token)falar('A resposta é: '+atual.resposta,avancar)};
+  tocar?alarme(dizer):dizer();
 }
 function ranking(){
   token++;
