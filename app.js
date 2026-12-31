@@ -13,10 +13,18 @@ function falar(texto,fim){
   if(!window.speechSynthesis)return setTimeout(ok,1500);
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(texto);u.lang='pt-BR';u.rate=.95;
-  u.voice=speechSynthesis.getVoices().find(v=>/pt[-_]BR/i.test(v.lang))||null;
+  u.voice=speechSynthesis.getVoices().find(v=>v.localService&&/pt[-_]BR/i.test(v.lang))||null;
   u.onend=u.onerror=ok;speechSynthesis.speak(u);
   setTimeout(ok,3000+texto.length*110); // reserva: alguns celulares não avisam o fim
 }
+function ligarSom(){
+  // no iPhone, "playback" faz o som tocar mesmo com o botão de silêncio ligado
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
+  const AC=window.AudioContext||window.webkitAudioContext;
+  audio=audio||new AC();
+  if(audio.state!=='running')audio.resume();
+}
+document.addEventListener('click',()=>{if(audio&&audio.state!=='running')audio.resume()},true);
 function tic(forte){
   if(!audio)return;
   const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
@@ -60,13 +68,13 @@ function config(){
   <label>Tempo para responder (segundos)<input id="t" type="number" min="5" max="600" value="${cfg.tempo}"></label>
   <label>Quantidade de charadas (máximo ${max})<input id="q" type="number" min="1" max="${max}" value="${Math.min(cfg.qtd,max)}"></label>
   <label><input id="i" type="checkbox" ${cfg.infantil?'checked':''}> Modo infantil</label>
-  <button id="ok">Iniciar</button><button class="alt" id="v">Voltar</button>`);
+  <button class="alt" id="som">Testar som</button><button id="ok">Iniciar</button><button class="alt" id="v">Voltar</button>`);
   $('#v').onclick=nomes;
+  $('#som').onclick=()=>{ligarSom();tic(true);falar('Teste de voz')};
   $('#ok').onclick=()=>{
     cfg={tempo:Math.max(5,+$('#t').value||45),qtd:Math.min(max,Math.max(1,+$('#q').value||20)),infantil:$('#i').checked};
     // liberar som e voz precisa de um toque (exigência do iPhone)
-    const AC=window.AudioContext||window.webkitAudioContext;
-    audio=audio||new AC();audio.resume();
+    ligarSom();
     navigator.wakeLock?.request('screen').then(l=>trava=l).catch(()=>{});
     sortear();jogadores.forEach(j=>j.pontos=0);n=0;contagem();
   };
